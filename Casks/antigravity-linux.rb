@@ -59,6 +59,9 @@ cask "antigravity-linux" do
                            [[ "$offset" =~ ^[0-9]+$ && "$size" =~ ^[0-9]+$ ]]
                            dd if="$asar" of=antigravity.png bs=64K iflag=skip_bytes,count_bytes \
                              skip="$((8 + header_size + offset))" count="$size" status=none
+                           # Keep a copy in the app dir so .desktop files can use an absolute
+                           # icon path; GNOME Shell may not rescan hicolor until re-login.
+                           cp antigravity.png Antigravity/resources/antigravity.png
                          fi
                          rm -f asar-header.json
                        fi
@@ -70,7 +73,7 @@ cask "antigravity-linux" do
       Comment=Agent orchestration platform
       GenericName=AI Agent Platform
       Exec="{{HOMEBREW_PREFIX}}/bin/antigravity" %F
-      Icon=antigravity
+      Icon={{staged_path}}/Antigravity/resources/antigravity.png
       Type=Application
       StartupNotify=false
       StartupWMClass=Antigravity
@@ -84,7 +87,7 @@ cask "antigravity-linux" do
       Comment=Agent orchestration platform
       GenericName=AI Agent Platform
       Exec="{{HOMEBREW_PREFIX}}/bin/antigravity" "%U"
-      Icon=antigravity
+      Icon={{staged_path}}/Antigravity/resources/antigravity.png
       Type=Application
       NoDisplay=true
       Terminal=false
