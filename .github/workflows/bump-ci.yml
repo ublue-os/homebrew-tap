@@ -1,0 +1,318 @@
+name: Bump CI
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "Pull Request Number"
+        required: true
+  # Called by automerge.yml so Bump CI's result is a real job result rather than a
+  # fire-and-forget dispatch whose failure nothing observes.
+  workflow_call:
+    inputs:
+      pr_number:
+        description: "Pull Request Number"
+        required: true
+        type: string
+
+concurrency:
+  group: bump-ci-${{ inputs.pr_number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-26.04
+    outputs:
+      # Empty when the PR touches no Formula/, i.e. a cask-only bump.
+      formulae: ${{ steps.changed.outputs.formulae }}
+      head_sha: ${{ steps.checkout.outputs.head_sha }}
+      head_ref: ${{ steps.checkout.outputs.head_ref }}
+    env:
+      # test-bot writes tap trust under its temporary HOME. If XDG_CONFIG_HOME is set,
+      # nested `brew` commands ignore that trust store and `brew doctor` reports this
+      # tap as untrusted.
+      XDG_CONFIG_HOME: ""
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Set up Homebrew
+        id: set-up-homebrew
+        uses: Homebrew/actions/setup-homebrew@1e34f2e2acaa766b7efacb8c26352e6abbb023f9 # 2026.09.13.1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      # Pin the SHA up front and assert the checkout landed on it, so a push landing
+      # mid-run cannot be tested at one SHA and merged at another. Every later job
+      # works from this SHA.
+      - name: Check out the PR head SHA
+        id: checkout
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+        run: |
+          data="$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" \
+            --json headRefOid,headRefName,isCrossRepository)"
+          head_sha="$(echo "$data" | jq -r .headRefOid)"
+          head_ref="$(echo "$data" | jq -r .headRefName)"
+
+          if [ "$(echo "$data" | jq -r .isCrossRepository)" = "true" ]; then
+            echo "::error::PR #$PR_NUMBER comes from a fork; bump automation only handles same-repo branches."
+            exit 1
+          fi
+
+          echo "Testing PR #$PR_NUMBER ($head_ref) at $head_sha"
+          gh pr checkout "$PR_NUMBER"
+
+          checked_out="$(git rev-parse HEAD)"
+          if [ "$checked_out" != "$head_sha" ]; then
+            echo "::error::Checked out $checked_out but PR #$PR_NUMBER head is $head_sha; aborting."
+            exit 1
+          fi
+
+          {
+            echo "head_sha=$head_sha"
+            echo "head_ref=$head_ref"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Cache Homebrew Bundler RubyGems
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ steps.set-up-homebrew.outputs.gems-path }}
+          key: ubuntu-26.04-rubygems-${{ steps.set-up-homebrew.outputs.gems-hash }}
+          restore-keys: ubuntu-26.04-rubygems-
+
+      - run: brew test-bot --only-cleanup-before
+      - run: brew test-bot --only-setup
+
+      # `--stable` restricts TapSyntax to `brew readall`. Without it, test-bot also
+      # runs `brew style` and `brew audit` across the entire tap, so any pre-existing
+      # offence in an unrelated cask fails every bump. Style is scoped to the files
+      # this PR actually touches instead.
+      - run: brew test-bot --only-tap-syntax --stable
+
+      - name: Detect changed tap files
+        id: changed
+        run: |
+          git fetch --quiet origin main
+          base="$(git merge-base origin/main HEAD)"
+          changed_files="$(git diff --name-only --diff-filter=ACMR "$base...HEAD" -- Formula Casks)"
+
+          # Fully qualify formula names so a same-named core formula cannot win.
+          tap="${GITHUB_REPOSITORY/homebrew-/}"
+          formulae="$(echo "$changed_files" | sed -n "s|^Formula/\(.*\)\.rb$|$tap/\1|p" | tr '\n' ' ' | sed 's/ *$//')"
+
+          echo "Changed files: ${changed_files:-none}"
+          echo "Changed formulae: ${formulae:-none}"
+
+          {
+            echo "files<<CHANGED_EOF"
+            echo "$changed_files"
+            echo "CHANGED_EOF"
+            echo "formulae=$formulae"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Style changed tap files
+        env:
+          CHANGED_FILES: ${{ steps.changed.outputs.files }}
+        run: |
+          if [ -n "$CHANGED_FILES" ]; then
+            # shellcheck disable=SC2086
+            brew style $CHANGED_FILES
+          else
+            echo "No Formula or Casks changes to style."
+          fi
+
+  # Formula bumps: test and build bottles on every platform the tap ships bottles
+  # for. `brew pr-pull` cannot be used here: it only looks for bottle artifacts in
+  # `pull_request`-event runs of tests.yml, and bot-opened PRs (GITHUB_TOKEN) never
+  # trigger tests.yml. So the bottles are built in this run instead.
+  bottle:
+    needs: check
+    if: needs.check.outputs.formulae != ''
+    strategy:
+      fail-fast: true
+      matrix:
+        os: [ubuntu-26.04, macos-26]
+    runs-on: ${{ matrix.os }}
+    env:
+      XDG_CONFIG_HOME: ""
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Set up Homebrew
+        id: set-up-homebrew
+        uses: Homebrew/actions/setup-homebrew@1e34f2e2acaa766b7efacb8c26352e6abbb023f9 # 2026.09.13.1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      # Do not detach: test-bot expects a branch. `gh pr checkout` leaves one, and
+      # the SHA comparison gives the same guarantee as a detached checkout.
+      - name: Check out the tested PR head SHA
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          EXPECTED_SHA: ${{ needs.check.outputs.head_sha }}
+        run: |
+          gh pr checkout "$PR_NUMBER"
+          checked_out="$(git rev-parse HEAD)"
+          if [ "$checked_out" != "$EXPECTED_SHA" ]; then
+            echo "::error::Checked out $checked_out but expected $EXPECTED_SHA; PR moved, aborting."
+            exit 1
+          fi
+
+      - name: Cache Homebrew Bundler RubyGems
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ steps.set-up-homebrew.outputs.gems-path }}
+          key: ${{ matrix.os }}-rubygems-${{ steps.set-up-homebrew.outputs.gems-hash }}
+          restore-keys: ${{ matrix.os }}-rubygems-
+
+      - name: Install Bubblewrap
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap
+
+      - run: brew test-bot --only-cleanup-before
+      - run: brew test-bot --only-setup
+
+      # Passing formula names explicitly skips test-bot's diff detection, which
+      # relies on GITHUB_BASE_REF and finds nothing outside `pull_request` events.
+      #
+      # Bottles are hosted on GitHub Releases tagged `<name>-<pkg_version>`, the same
+      # scheme this tap already uses; `brew pr-upload` derives the release tag from
+      # this root URL. A formula that cannot run on this OS (e.g. `depends_on linux:`)
+      # is skipped by test-bot and simply produces no bottle here.
+      - name: Test and bottle changed formulae
+        env:
+          CHANGED_FORMULAE: ${{ needs.check.outputs.formulae }}
+        run: |
+          mkdir -p bottles
+          cd bottles
+          for formula in $CHANGED_FORMULAE; do
+            name="${formula##*/}"
+            pkg_version="$(brew ruby -e "puts Formula[\"$formula\"].pkg_version")"
+            root_url="https://github.com/$GITHUB_REPOSITORY/releases/download/$name-$pkg_version"
+
+            echo "::group::brew test-bot --only-formulae $formula ($pkg_version)"
+            brew test-bot --only-formulae --root-url="$root_url" "$formula"
+            echo "::endgroup::"
+          done
+          ls -l
+
+      - name: Upload bottles as artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: bump-bottles_${{ matrix.os }}
+          path: bottles/*.bottle.*
+          if-no-files-found: ignore
+
+  # Upload the bottles to GitHub Releases, commit the updated bottle block onto the
+  # PR branch, and squash-merge so the PR shows as merged with the usual
+  # "<name> <version> (#NNN)" commit on main.
+  merge-formula:
+    needs: [check, bottle]
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Set up Homebrew
+        uses: Homebrew/actions/setup-homebrew@1e34f2e2acaa766b7efacb8c26352e6abbb023f9 # 2026.09.13.1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Configure git
+        uses: Homebrew/actions/git-user-config@1e34f2e2acaa766b7efacb8c26352e6abbb023f9 # 2026.09.13.1
+        with:
+          username: github-actions[bot]
+
+      - name: Check out the tested PR head SHA
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          EXPECTED_SHA: ${{ needs.check.outputs.head_sha }}
+        run: |
+          gh pr checkout "$PR_NUMBER"
+          checked_out="$(git rev-parse HEAD)"
+          if [ "$checked_out" != "$EXPECTED_SHA" ]; then
+            echo "::error::Checked out $checked_out but expected $EXPECTED_SHA; PR moved, aborting."
+            exit 1
+          fi
+
+      # pr-upload runs `brew audit` on the bottle commit, which needs homebrew-core
+      # to resolve dependencies (same approach as bump.yml).
+      - name: Checkout homebrew-core
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: Homebrew/homebrew-core
+          path: homebrew-core
+          fetch-depth: 1
+          sparse-checkout: |
+            Formula/
+
+      - name: Move homebrew-core to tap directory
+        run: |
+          CORE_TAP="$(brew --repo)/Library/Taps/homebrew/homebrew-core"
+          mkdir -p "$(dirname "$CORE_TAP")"
+          rm -rf "$CORE_TAP"
+          mv homebrew-core "$CORE_TAP"
+
+      - name: Download bottles
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: bump-bottles_*
+          merge-multiple: true
+          path: ${{ runner.temp }}/bottles
+
+      # pr-upload creates the `<name>-<pkg_version>` release if needed, uploads the
+      # bottles to it, and commits the merged bottle block to the tap checkout.
+      - name: Upload bottles and update bottle block
+        working-directory: ${{ runner.temp }}/bottles
+        env:
+          HOMEBREW_GITHUB_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ls -l
+          if ! ls ./*.bottle.json >/dev/null 2>&1; then
+            echo "::error::No bottles were built for this formula bump."
+            exit 1
+          fi
+          brew pr-upload --debug
+
+      # A plain (non-force) push: it fails if the branch moved since it was tested.
+      - name: Push bottle commit to the PR branch
+        env:
+          HEAD_REF: ${{ needs.check.outputs.head_ref }}
+        run: |
+          git log --oneline -3
+          git push origin "HEAD:refs/heads/$HEAD_REF"
+          echo "BOTTLED_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Squash merge formula bump
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+        run: |
+          gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --squash --delete-branch \
+            --match-head-commit "$BOTTLED_SHA"
+          echo "Squash-merged formula bump PR #$PR_NUMBER at $BOTTLED_SHA"
+
+  # Cask bumps have no bottles; squash-merge them, matching the repository's
+  # existing history.
+  merge-cask:
+    needs: check
+    if: needs.check.outputs.formulae == ''
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Squash merge cask bump
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          EXPECTED_SHA: ${{ needs.check.outputs.head_sha }}
+        run: |
+          gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --squash --delete-branch \
+            --match-head-commit "$EXPECTED_SHA"
+          echo "Squash-merged cask bump PR #$PR_NUMBER at $EXPECTED_SHA"

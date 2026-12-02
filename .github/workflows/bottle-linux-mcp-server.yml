@@ -72,7 +72,7 @@ jobs:
             -v "/tmp/homebrew-tap:/tmp/homebrew-tap" \
             -v "${{ github.workspace }}:/workspace" \
             -w /workspace \
-            homebrew/ubuntu24.04:latest \
+            ghcr.io/homebrew/ubuntu26.04:latest \
             bash -c "
               brew update-reset
               mkdir -p /home/linuxbrew/.linuxbrew/Homebrew/Library/Taps/ublue-os

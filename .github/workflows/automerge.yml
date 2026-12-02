@@ -1,0 +1,68 @@
+name: Automerge
+
+on:
+  workflow_run:
+    workflows: ["Homebrew Bump", "Bump Wallpaper Casks"]
+    types:
+      - completed
+  workflow_dispatch:
+
+concurrency:
+  group: automerge
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  discover:
+    runs-on: ubuntu-26.04
+    # `brew bump` routinely fails on one package while opening perfectly good PRs
+    # for others, so a failed Homebrew Bump must not stop the good PRs from being
+    # promoted. Only a cancelled run is skipped.
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion != 'cancelled'
+    outputs:
+      prs: ${{ steps.find.outputs.prs }}
+    steps:
+      - name: Find open bump PRs
+        id: find
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+
+            const pulls = await github.paginate(github.rest.pulls.list, {
+              owner,
+              repo,
+              state: 'open',
+              per_page: 100,
+            });
+
+            const bumpUsers = ['app/github-actions'];
+            const prs = pulls
+              .filter((pr) => !pr.draft)
+              .filter((pr) => bumpUsers.includes(pr.user.login) || pr.head.ref.startsWith('bump-'))
+              .map((pr) => pr.number.toString());
+
+            core.info(`Bump PRs to test: ${prs.length ? prs.join(', ') : '(none)'}`);
+            core.setOutput('prs', JSON.stringify(prs));
+
+  bump-ci:
+    needs: discover
+    # An empty matrix vector is a hard error, so skip the job when nothing is open.
+    if: needs.discover.outputs.prs != '[]'
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        pr: ${{ fromJson(needs.discover.outputs.prs) }}
+    uses: ./.github/workflows/bump-ci.yml
+    with:
+      pr_number: ${{ matrix.pr }}
+    # contents: write is required because bump-ci.yml creates bottle releases,
+    # pushes the bottle commit and merges the PR. A called workflow cannot exceed
+    # the permissions granted here.
+    permissions:
+      contents: write
+      pull-requests: write

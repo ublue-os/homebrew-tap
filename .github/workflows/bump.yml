@@ -5,19 +5,27 @@ on:
   schedule:
     - cron: "0 3,15 * * *" # daily at 03:00 and 15:00 UTC
 
+concurrency:
+  group: homebrew-bump
+  cancel-in-progress: false
+
 jobs:
   bump:
     runs-on: ubuntu-26.04
     permissions:
       contents: write
       pull-requests: write
+      issues: write
 
     steps:
       - name: Set up Homebrew
         uses: Homebrew/actions/setup-homebrew@1e34f2e2acaa766b7efacb8c26352e6abbb023f9 # 2026.09.13.1
 
+      # Attribute bump commits to the bot that opens the PR.
       - name: Configure git
         uses: Homebrew/actions/git-user-config@1e34f2e2acaa766b7efacb8c26352e6abbb023f9 # 2026.09.13.1
+        with:
+          username: github-actions[bot]
 
       - name: Checkout homebrew-core
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -37,9 +45,95 @@ jobs:
           rm -rf "$CORE_TAP"
           mv homebrew-core "$CORE_TAP"
 
+      # `brew bump` exits non-zero if any single package fails while still opening
+      # PRs for the rest, so failure is tolerated here to let the report step run.
+      # The report step re-raises it so the run is not silently green. Automerge
+      # runs after this workflow completes either way (unless cancelled).
       - name: Bump packages
+        id: bump
+        continue-on-error: true
         env:
           HOMEBREW_DEVELOPER: 1
           HOMEBREW_GITHUB_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          brew bump --tap ${{ github.repository }} --open-pr --no-fork
+          # keep brew bump's exit code across the tee pipe
+          set -o pipefail
+          brew bump --tap ${{ github.repository }} --open-pr --no-fork 2>&1 | tee bump_output.log
+
+      # Open one issue per package whose `brew audit` failed during the bump, unless
+      # an open issue for it already exists.
+      - name: Create issues for failed audits
+        if: steps.bump.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if ! grep -q "brew audit.*failed" bump_output.log; then
+            echo "No audit failures found in bump output."
+            exit 0
+          fi
+
+          # Package names come from the "==> name" header printed before each failure.
+          grep -B 5 "brew audit.*failed" bump_output.log \
+            | grep "^==>" \
+            | sed 's/\x1b\[[0-9;]*m//g; s/^==>[[:space:]]*//; s/[[:space:]]*$//' \
+            | sort -u \
+            | while read -r package; do
+                [ -z "$package" ] && continue
+
+                existing_issue="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open \
+                  --search "in:title \"brew audit failed: ${package}\"" --json number --jq '.[0].number')"
+                if [ -n "$existing_issue" ]; then
+                  echo "Issue already exists for ${package}: #${existing_issue}"
+                  continue
+                fi
+
+                error_details="$(awk -v p="$package" 'index($0, "==> ") && index($0, p) {f=1} f {print} /brew audit.*failed/ {f=0}' bump_output.log \
+                  | sed 's/\x1b\[[0-9;]*m//g' | grep -E '^[[:space:]]*\*' || true)"
+                [ -z "$error_details" ] && error_details="No specific error details found; see the workflow run."
+
+                {
+                  echo "## Audit failure for \`${package}\`"
+                  echo
+                  echo "The automated bump workflow detected that \`brew audit\` failed for this package."
+                  echo
+                  echo "### Error details"
+                  echo '```'
+                  echo "$error_details"
+                  echo '```'
+                  echo
+                  echo "### Workflow run"
+                  echo "$RUN_URL"
+                  echo
+                  echo "This issue was created automatically by the bump workflow."
+                } > issue_body.md
+
+                gh issue create --repo "$GITHUB_REPOSITORY" \
+                  --title "brew audit failed: ${package}" \
+                  --label "audit-failure,automated" \
+                  --body-file issue_body.md
+                echo "Created issue for ${package}"
+              done
+
+      - name: Report bump result
+        if: always()
+        run: |
+          {
+            echo "### Homebrew Bump"
+            echo
+            if [ "${{ steps.bump.outcome }}" = "failure" ]; then
+              echo ":x: \`brew bump\` reported errors. Packages that could not be bumped:"
+              echo
+              echo '```'
+              grep -E "^.*##\[error\]|Could not find 'sha256' stanza|brew audit.*failed" bump_output.log \
+                | sed 's/##\[error\]//' | sort -u || echo "(see full log)"
+              echo '```'
+            else
+              echo ":white_check_mark: \`brew bump\` completed with no errors."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "${{ steps.bump.outcome }}" = "failure" ]; then
+            echo "::error::brew bump reported errors; see the job summary."
+            exit 1
+          fi
