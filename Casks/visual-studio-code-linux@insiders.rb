@@ -2,11 +2,11 @@ cask "visual-studio-code-linux@insiders" do
   arch arm: "arm64", intel: "x64"
   os linux: "linux"
 
-  version "1.149.0-insider,71455ead7e42b27ba0498d3c1c40c7ca4aea9398"
-  sha256 arm:          "6eb4df2aadf4754eb77efa92058f4043142e13398c4c62d2c7517f8d39334c04",
-         intel:        "940790a5e47a62d94745e5a4b8cace4fe724489cced07567eacf948ed7eb2f66",
-         arm64_linux:  "6eb4df2aadf4754eb77efa92058f4043142e13398c4c62d2c7517f8d39334c04",
-         x86_64_linux: "940790a5e47a62d94745e5a4b8cace4fe724489cced07567eacf948ed7eb2f66"
+  version "1.150.0-insider,3fc6c732c2169dcd4467366be08123c0a7ed419b"
+  sha256 arm:          "4b6ad36bf91ca79578a23e9952ebae54071e5415912c332598de06f37737e380",
+         intel:        "bb0a7fdbdafdb287aa574dd8d91c6fd5a214503ad575812b922d41fd0768a868",
+         arm64_linux:  "4b6ad36bf91ca79578a23e9952ebae54071e5415912c332598de06f37737e380",
+         x86_64_linux: "bb0a7fdbdafdb287aa574dd8d91c6fd5a214503ad575812b922d41fd0768a868"
 
   url "https://update.code.visualstudio.com/commit:#{version.csv.second}/linux-#{arch}/insider"
   name "Microsoft Visual Studio Code Insiders"
