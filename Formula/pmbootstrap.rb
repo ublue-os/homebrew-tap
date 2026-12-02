@@ -3,7 +3,7 @@ class Pmbootstrap < Formula
 
   desc "Sophisticated chroot / build / flash tool to develop and install postmarketOS"
   homepage "https://gitlab.postmarketos.org/postmarketOS/pmbootstrap"
-  url "https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git", tag: "3.12.1", revision: "7d23010a125ca7386fec4e390d14128b6c24d266"
+  url "https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git", tag: "3.13.0", revision: "cdac09a6c5b3e895495e738ef8be2c0544cadbee"
 
   license "GPL-3.0-only"
 
