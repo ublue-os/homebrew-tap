@@ -288,11 +288,26 @@ jobs:
           git push origin "HEAD:refs/heads/$HEAD_REF"
           echo "BOTTLED_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
+      # GitHub recomputes mergeability asynchronously after the push above; merging
+      # right away fails with "Pull Request is not mergeable", so wait for it.
       - name: Squash merge formula bump
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ inputs.pr_number }}
         run: |
+          for attempt in $(seq 1 12); do
+            read -r head mergeable < <(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" \
+              --json headRefOid,mergeable --jq '"\(.headRefOid) \(.mergeable)"')
+            echo "Attempt $attempt: head=$head mergeable=$mergeable"
+            if [ "$head" = "$BOTTLED_SHA" ] && [ "$mergeable" = "MERGEABLE" ]; then
+              break
+            fi
+            if [ "$mergeable" = "CONFLICTING" ]; then
+              echo "::error::PR #$PR_NUMBER has merge conflicts."
+              exit 1
+            fi
+            sleep 10
+          done
           gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --squash --delete-branch \
             --match-head-commit "$BOTTLED_SHA"
           echo "Squash-merged formula bump PR #$PR_NUMBER at $BOTTLED_SHA"
