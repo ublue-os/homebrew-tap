@@ -14,8 +14,8 @@ class LinuxMcpServer < Formula
 
   bottle do
     root_url "https://github.com/ublue-os/homebrew-tap/releases/download/linux-mcp-server-1.9.0"
-    sha256 cellar: :any, arm64_tahoe:  "832c734a4cd9afbc4f8e9602273a0d3542a7fc3c6569fad72328e001eab028b0"
-    sha256 cellar: :any, x86_64_linux: "53f6336376b9a63ca351d291b9e2ec93cfe45ca956d1c60fc889c252c0c7eff8"
+    sha256 cellar: :any, arm64_tahoe:  "90dc28c80e672722e4baa4db87c7d9ef814dc861bed5cdb68270ec6af9efd4dd"
+    sha256 cellar: :any, x86_64_linux: "cd16ae0e35efad6302f2c14d1d97677aa1f6ab72ae6f5adb10563a6cf57fe8dc"
   end
 
   depends_on "cmake" => :build
