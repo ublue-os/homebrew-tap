@@ -241,15 +241,15 @@ jobs:
           fi
 
       # pr-upload runs `brew audit` on the bottle commit, which needs homebrew-core
-      # to resolve dependencies (same approach as bump.yml).
+      # to resolve dependencies. A plain clone is used instead of actions/checkout:
+      # setup-homebrew's `token` already sets a global auth extraheader, and
+      # checkout adding its own makes GitHub reject the fetch with a duplicate
+      # Authorization header. The empty extraheader resets them (repo is public).
       - name: Checkout homebrew-core
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: Homebrew/homebrew-core
-          path: homebrew-core
-          fetch-depth: 1
-          sparse-checkout: |
-            Formula/
+        run: |
+          git -c http.https://github.com/.extraheader= clone --depth=1 --filter=blob:none --sparse \
+            https://github.com/Homebrew/homebrew-core homebrew-core
+          git -C homebrew-core sparse-checkout set Formula
 
       - name: Move homebrew-core to tap directory
         run: |
