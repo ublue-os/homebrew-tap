@@ -66,7 +66,7 @@ jobs:
           VERSION="${{ needs.get-version.outputs.version }}"
 
           mkdir -p /tmp/homebrew-tap
-          cp -r . /tmp/homebrew-tap/
+          cp -R . /tmp/homebrew-tap/
 
           docker run --rm \
             -v "/tmp/homebrew-tap:/tmp/homebrew-tap" \
@@ -76,7 +76,7 @@ jobs:
             bash -c "
               brew update-reset
               mkdir -p /home/linuxbrew/.linuxbrew/Homebrew/Library/Taps/ublue-os
-              cp -r /tmp/homebrew-tap /home/linuxbrew/.linuxbrew/Homebrew/Library/Taps/ublue-os/homebrew-tap
+              cp -R /tmp/homebrew-tap /home/linuxbrew/.linuxbrew/Homebrew/Library/Taps/ublue-os/homebrew-tap
 
               brew install --build-bottle 'ublue-os/tap/linux-mcp-server'
 
