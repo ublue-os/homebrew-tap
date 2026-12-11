@@ -2,13 +2,13 @@ cask "goose-linux" do
   version "1.63.0"
   sha256 "bcb706d69423adb103ea03c26385c1a5e7709d872e93beb4177a3e096c7cb575"
 
-  url "https://github.com/block/goose/releases/download/v#{version}/Goose-#{version}-1.x86_64.rpm"
+  url "https://github.com/aaif-goose/goose/releases/download/v#{version}/Goose-#{version}-1.x86_64.rpm"
   name "Goose"
   desc "Open source, extensible AI agent that goes beyond code suggestions"
-  homepage "https://block.github.io/goose/"
+  homepage "https://goose-docs.ai/"
 
   livecheck do
-    url "https://github.com/block/goose/releases"
+    url "https://github.com/aaif-goose/goose/releases"
     regex(%r{/v?(\d+(?:\.\d+)+)/Goose[._-]v?\d+(?:\.\d+)+-\d+\.x86_64\.rpm}i)
     strategy :github_releases do |json, regex|
       json.map do |release|
