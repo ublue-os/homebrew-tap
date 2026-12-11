@@ -94,6 +94,54 @@ If you are on KDE then [follow these instructions](https://github.com/renner0e/b
 - GUI apps, every effort to use flatpak should be exhausted, or are out of our control (eg. vscode)
 - General requests for common apps. We don't expect users to use this repo directly, the packages are there for us to automate in the background, ideall they never know this tap exists.
 
+## Metrics
+
+Install and download metrics are published to
+[ublue-os.github.io/homebrew-tap](https://ublue-os.github.io/homebrew-tap/)
+by [`.github/workflows/metrics.yml`](.github/workflows/metrics.yml). The page
+combines Homebrew's public 30d/90d/365d install analytics with download counts
+for this repository's GitHub release assets.
+
+GitHub Pages must use **GitHub Actions** as its source. This is a one-time
+setting under **Settings → Pages → Build and deployment**.
+
+Any Homebrew tap can publish the same page with the
+[`tap-metrics` action](action.yml). Check out the tap, then call the action:
+
+```yaml
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ublue-os/homebrew-tap@main
+        with:
+          output: _site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+```
+
+The action derives the tap name from the repository (`owner/homebrew-tap` →
+`owner/tap`), filters Homebrew analytics to that tap, and names release assets
+after the formulae and casks in the checked-out tap. Pass `tap:` if the tap
+name does not follow that convention.
+
 ## Activity
 
 ![Alt](https://repobeats.axiom.co/api/embed/c4eb0b1a3a2baeb3cdb87b3a463a98e21e78eafc.svg "Repobeats analytics image")
