@@ -134,36 +134,84 @@ cask "1password-gui-linux" do
                                       ".config/google-chrome-beta/NativeMessagingHosts",
                                       ".config/google-chrome-unstable/NativeMessagingHosts",
                                       ".config/chromium/NativeMessagingHosts",
+                                      ".config/microsoft-edge/NativeMessagingHosts",
                                       ".config/microsoft-edge-dev/NativeMessagingHosts",
                                       ".config/BraveSoftware/Brave-Browser/NativeMessagingHosts",
                                       ".config/vivaldi/NativeMessagingHosts",
-                                      ".config/vivaldi-snapshot/NativeMessagingHosts"],
+                                      ".config/vivaldi-snapshot/NativeMessagingHosts",
+                                      ".var/app/com.google.Chrome/config/google-chrome/NativeMessagingHosts",
+                                      ".var/app/com.vivaldi.Vivaldi/config/vivaldi/NativeMessagingHosts",
+                                      ".var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser/NativeMessagingHosts",
+                                      ".var/app/com.microsoft.Edge/config/microsoft-edge/NativeMessagingHosts",
+                                      ".var/app/io.github.ungoogled_software.ungoogled_chromium/config/chromium/NativeMessagingHosts",
+                                      ".local/share/flatpak/overrides"],
                      writable_base: :home, args: ["-eu", "-c", <<~'SH']
                        BROWSER_HOME=$(readlink "$BROWSER_HOME")
-                       for relative in .mozilla/native-messaging-hosts \
-                         .config/{google-chrome,google-chrome-beta,google-chrome-unstable,chromium,microsoft-edge-dev,BraveSoftware/Brave-Browser,vivaldi,vivaldi-snapshot}/NativeMessagingHosts; do
-                         directory="$BROWSER_HOME/$relative"
+                       write_native_messaging_host() {
+                         # $1: directory to write, $2: wrapper path recorded in the manifest,
+                         # $3: source manifest to copy fields from.
+                         directory="$1"
+                         manifest="$directory/com.1password.1password.json"
                          mkdir -p "$directory"
                          cp -f 1PasswordWrapper.sh "$directory/1PasswordWrapper.sh"
                          chmod 755 "$directory/1PasswordWrapper.sh"
-                          manifest="$directory/com.1password.1password.json"
-                          # Skip immutable manifests (e.g. locked with `chattr +i` by
-                          # 1password-flatpak-browser-integration) to avoid hard failure
-                          # (mv EPERM) and allow coexistence. To let this cask manage it:
-                          #   sudo chattr -i "$manifest"
-                          if [ -f "$manifest" ] && command -v lsattr >/dev/null 2>&1 && lsattr "$manifest" 2>/dev/null | grep -q '^....i'; then
-                            echo "Skipping immutable manifest $manifest (chattr +i). Run: sudo chattr -i \"$manifest\" to allow updates." >&2
-                            continue
-                          fi
-                          source=native-messaging-chrome.json
-                         [[ "$relative" != .mozilla/* ]] || source=native-messaging-firefox.json
+                         # Skip immutable manifests (e.g. locked with `chattr +i` by
+                         # 1password-flatpak-browser-integration) to avoid hard failure
+                         # (mv EPERM) and allow coexistence. To let this cask manage it:
+                         #   sudo chattr -i "$manifest"
+                         if [ -f "$manifest" ] && command -v lsattr >/dev/null 2>&1 && lsattr "$manifest" 2>/dev/null | grep -q '^....i'; then
+                           echo "Skipping immutable manifest $manifest (chattr +i). Run: sudo chattr -i \"$manifest\" to allow updates." >&2
+                           return
+                         fi
+                         source="$3"
                          [[ ! -f "$manifest" ]] || source="$manifest"
                          temporary=$(mktemp "$directory/.1password-manifest.XXXXXX")
                          trap 'rm -f "$temporary"' EXIT
-                         "$JQ" --arg path "$directory/1PasswordWrapper.sh" '.path = $path' "$source" > "$temporary"
+                         "$JQ" --arg path "$2" '.path = $path' "$source" > "$temporary"
                          chmod 444 "$temporary"
                          mv -f "$temporary" "$manifest"
+                       }
+                       for relative in .mozilla/native-messaging-hosts \
+                         .config/{google-chrome,google-chrome-beta,google-chrome-unstable,chromium,microsoft-edge,microsoft-edge-dev,BraveSoftware/Brave-Browser,vivaldi,vivaldi-snapshot}/NativeMessagingHosts; do
+                         source=native-messaging-chrome.json
+                         [[ "$relative" != .mozilla/* ]] || source=native-messaging-firefox.json
+                         write_native_messaging_host "$BROWSER_HOME/$relative" \
+                           "$BROWSER_HOME/$relative/1PasswordWrapper.sh" "$source"
                        done
+                       # Chromium-based Flatpak browsers keep their profile in the per-app home:
+                       # ~/.var/app/<app-id>/config/<browser>/ on the host, seen as
+                       # ~/.config/<browser>/ inside the sandbox. The manifest therefore records
+                       # the in-sandbox ~/.config/... wrapper path, not the host ~/.var/app/...
+                       # path. Only write for apps that have run at least once
+                       # (~/.var/app/<app-id> exists). org.chromium.Chromium is excluded: it
+                       # grants itself --filesystem=home, so it already reads ~/.config/chromium.
+                       while IFS='|' read -r flatpak_id config_dir; do
+                         [ -d "$BROWSER_HOME/.var/app/$flatpak_id" ] || continue
+                         write_native_messaging_host \
+                           "$BROWSER_HOME/.var/app/$flatpak_id/config/$config_dir/NativeMessagingHosts" \
+                           "$BROWSER_HOME/.config/$config_dir/NativeMessagingHosts/1PasswordWrapper.sh" \
+                           native-messaging-chrome.json
+                       done <<EOF2
+                       com.google.Chrome|google-chrome
+                       com.vivaldi.Vivaldi|vivaldi
+                       com.brave.Browser|BraveSoftware/Brave-Browser
+                       com.microsoft.Edge|microsoft-edge
+                       io.github.ungoogled_software.ungoogled_chromium|chromium
+                       EOF2
+                       # The wrapper runs BrowserSupport on the host via flatpak-spawn --host,
+                       # which needs org.freedesktop.Flatpak on the session bus. No Flathub
+                       # manifest for these browsers grants it, so add it as a user override.
+                       # See caveats: this also lets anything in the browser run host commands.
+                       if command -v flatpak >/dev/null 2>&1; then
+                         installed=$(flatpak list --app --columns=application 2>/dev/null || true)
+                         for flatpak_id in com.google.Chrome com.vivaldi.Vivaldi com.brave.Browser \
+                           com.microsoft.Edge org.chromium.Chromium \
+                           io.github.ungoogled_software.ungoogled_chromium; do
+                           printf '%s\n' "$installed" | grep -qxF "$flatpak_id" || continue
+                           flatpak override --user --talk-name=org.freedesktop.Flatpak "$flatpak_id" || \
+                             echo "Warning: failed to override $flatpak_id. Run: flatpak override --user --talk-name=org.freedesktop.Flatpak $flatpak_id" >&2
+                         done
+                       fi
                      SH
     # BrowserSupport requires the payload directory itself to be root-owned too.
     set_ownership "1password", user: "root", group: "root", recursive: false
@@ -181,27 +229,74 @@ cask "1password-gui-linux" do
                                       ".config/google-chrome-beta/NativeMessagingHosts",
                                       ".config/google-chrome-unstable/NativeMessagingHosts",
                                       ".config/chromium/NativeMessagingHosts",
+                                      ".config/microsoft-edge/NativeMessagingHosts",
                                       ".config/microsoft-edge-dev/NativeMessagingHosts",
                                       ".config/BraveSoftware/Brave-Browser/NativeMessagingHosts",
                                       ".config/vivaldi/NativeMessagingHosts",
-                                      ".config/vivaldi-snapshot/NativeMessagingHosts"],
+                                      ".config/vivaldi-snapshot/NativeMessagingHosts",
+                                      ".var/app/com.google.Chrome/config/google-chrome/NativeMessagingHosts",
+                                      ".var/app/com.vivaldi.Vivaldi/config/vivaldi/NativeMessagingHosts",
+                                      ".var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser/NativeMessagingHosts",
+                                      ".var/app/com.microsoft.Edge/config/microsoft-edge/NativeMessagingHosts",
+                                      ".var/app/io.github.ungoogled_software.ungoogled_chromium/config/chromium/NativeMessagingHosts",
+                                      ".local/share/flatpak/overrides"],
                      writable_base: :home, args: ["-eu", "-c", <<~'SH']
                        BROWSER_HOME=$(readlink "$BROWSER_HOME")
+                       remove_native_messaging_host() {
+                         directory="$1"
+                         manifest="$directory/com.1password.1password.json"
+                         if [ -f "$manifest" ]; then
+                           if command -v lsattr >/dev/null 2>&1 && lsattr "$manifest" 2>/dev/null | grep -q '^....i'; then
+                             echo "Skipping immutable manifest $manifest (chattr +i) on uninstall." >&2
+                           else
+                             chmod 644 "$manifest"
+                           fi
+                         fi
+                         rm -f "$directory/1PasswordWrapper.sh"
+                       }
                        for relative in .mozilla/native-messaging-hosts \
-                         .config/{google-chrome,google-chrome-beta,google-chrome-unstable,chromium,microsoft-edge-dev,BraveSoftware/Brave-Browser,vivaldi,vivaldi-snapshot}/NativeMessagingHosts; do
-                          directory="$BROWSER_HOME/$relative"
-                          manifest="$directory/com.1password.1password.json"
-                          if [ -f "$manifest" ]; then
-                            if command -v lsattr >/dev/null 2>&1 && lsattr "$manifest" 2>/dev/null | grep -q '^....i'; then
-                              echo "Skipping immutable manifest $manifest (chattr +i) on uninstall." >&2
-                            else
-                              chmod 644 "$manifest"
-                            fi
-                          fi
-                          rm -f "$directory/1PasswordWrapper.sh"
+                         .config/{google-chrome,google-chrome-beta,google-chrome-unstable,chromium,microsoft-edge,microsoft-edge-dev,BraveSoftware/Brave-Browser,vivaldi,vivaldi-snapshot}/NativeMessagingHosts; do
+                         remove_native_messaging_host "$BROWSER_HOME/$relative"
                        done
+                       while IFS='|' read -r flatpak_id config_dir; do
+                         [ -d "$BROWSER_HOME/.var/app/$flatpak_id" ] || continue
+                         remove_native_messaging_host \
+                           "$BROWSER_HOME/.var/app/$flatpak_id/config/$config_dir/NativeMessagingHosts"
+                       done <<EOF2
+                       com.google.Chrome|google-chrome
+                       com.vivaldi.Vivaldi|vivaldi
+                       com.brave.Browser|BraveSoftware/Brave-Browser
+                       com.microsoft.Edge|microsoft-edge
+                       io.github.ungoogled_software.ungoogled_chromium|chromium
+                       EOF2
+                       # Remove the user override added in postflight so uninstalling 1Password
+                       # does not leave a Chromium Flatpak browser able to run host commands.
+                       if command -v flatpak >/dev/null 2>&1; then
+                         installed=$(flatpak list --app --columns=application 2>/dev/null || true)
+                         for flatpak_id in com.google.Chrome com.vivaldi.Vivaldi com.brave.Browser \
+                           com.microsoft.Edge org.chromium.Chromium \
+                           io.github.ungoogled_software.ungoogled_chromium; do
+                           printf '%s\n' "$installed" | grep -qxF "$flatpak_id" || continue
+                           flatpak override --user --no-talk-name=org.freedesktop.Flatpak "$flatpak_id" || true
+                         done
+                       fi
                      SH
   end
+
+  caveats <<~EOS
+    Chromium-based Flatpak browsers (Chrome, Brave, Vivaldi, Edge,
+    Chromium, Ungoogled Chromium): for each one already installed, this
+    cask adds a user Flatpak override:
+      flatpak override --user --talk-name=org.freedesktop.Flatpak <app-id>
+    and, if the browser has run at least once, writes the
+    native-messaging host into ~/.var/app/<app-id>/config/...
+    That permission lets the browser run the 1Password helper on the host
+    via flatpak-spawn --host, but it also lets anything in the browser run
+    host commands, weakening the Flatpak sandbox. To opt a browser out:
+      flatpak override --user --no-talk-name=org.freedesktop.Flatpak <app-id>
+    If you install a Chromium Flatpak browser after installing this cask,
+    run the --talk-name command for it, or reinstall the cask.
+  EOS
 
   zap trash: [
     "~/.cache/1password",
