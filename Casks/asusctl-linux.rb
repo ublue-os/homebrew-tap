@@ -85,6 +85,21 @@ cask "asusctl-linux" do
       if command -v systemctl >/dev/null; then systemctl daemon-reload || true; fi
       if command -v systemctl >/dev/null; then systemctl reset-failed asus-shutdown.service asusd.service || true; fi
       if command -v udevadm >/dev/null; then udevadm control --reload || true; fi
+
+      # An upgrade or reinstall runs the old version's uninstall step first, which
+      # disables and stops the units. Restore what it recorded in /run.
+      state=/run/ublue-asusctl/service-state
+      if [ -f "$state" ] && command -v systemctl >/dev/null; then
+        if [ -n "$(find "$state" -mmin -60)" ]; then
+          while read -r action unit; do
+            case "$action $unit" in
+              "enable asus-shutdown.service" | "enable asusd.service") systemctl enable "$unit" || true ;;
+              "start asus-shutdown.service" | "start asusd.service") systemctl start "$unit" || true ;;
+            esac
+          done < "$state"
+        fi
+        rm -f "$state"
+      fi
     SH
   end
 
@@ -92,6 +107,15 @@ cask "asusctl-linux" do
     run "/bin/sh", args: ["-eu", "-c", <<~'SH'], sudo: true
       PATH=/usr/sbin:/usr/bin:/bin
       if command -v systemctl >/dev/null; then
+        # Record the unit state in /run so the next postflight (upgrade or
+        # reinstall) can restore it. A plain uninstall leaves it to expire.
+        install -d -m 0700 /run/ublue-asusctl
+        state=/run/ublue-asusctl/service-state
+        : > "$state"
+        for unit in asusd.service asus-shutdown.service; do
+          if [ "$(systemctl is-enabled "$unit" 2>/dev/null)" = enabled ]; then echo "enable $unit" >> "$state"; fi
+          if systemctl is-active --quiet "$unit"; then echo "start $unit" >> "$state"; fi
+        done
         systemctl disable asus-shutdown.service asusd.service || true
         systemctl stop asusd.service || true
       fi
