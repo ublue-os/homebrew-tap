@@ -18,6 +18,7 @@ brew trust ublue-os/tap
 
 # Formulas
 brew install heic-to-dynamic-gnome-wallpaper
+brew install gnomad # pulls in tinty and gowall
 
 # Casks
 brew install --cask visual-studio-code-linux
@@ -43,6 +44,8 @@ brew install --cask framework-wallpapers
 
 - heic-to-dynamic-gnome-wallpaper - Convert HEIC dynamic wallpapers to GNOME dynamic wallpapers
 - asusctl - cli for controlling Asus ROG laptops
+- gnomad - TUI for managing tinted color schemes and wallpapers in GNOME (pulls in tinty and gowall)
+- tinty - Change your terminal, editor and app themes with base16/base24 schemes
 
 ### GUI
 
