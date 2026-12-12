@@ -33,7 +33,6 @@ brew install --cask rog-control-center-linux
 
 brew install --cask bluefin-wallpapers
 brew install --cask bluefin-wallpapers-extra
-brew install --cask aurora-wallpapers
 brew install --cask bazzite-wallpapers
 brew install --cask framework-wallpapers
 ```
