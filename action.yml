@@ -1,0 +1,66 @@
+name: Tap Metrics
+description: Generate a static install and download metrics site for a Homebrew tap
+
+branding:
+  icon: bar-chart-2
+  color: blue
+
+inputs:
+  repository:
+    description: GitHub repository (owner/name) whose release assets should be counted
+    required: false
+    default: ${{ github.repository }}
+  tap:
+    description: Homebrew tap name used to filter formulae.brew.sh analytics (defaults to owner/tap)
+    required: false
+  output:
+    description: Directory to write index.html and metrics.json to
+    required: false
+    default: _site
+  windows:
+    description: Comma-separated Homebrew analytics windows
+    required: false
+    default: 30d,90d,365d
+  include-releases:
+    description: Include download counts from GitHub releases
+    required: false
+    default: "true"
+  github-token:
+    description: Token used for the GitHub API
+    required: false
+    default: ${{ github.token }}
+  analytics-base-url:
+    description: Base URL of the Homebrew analytics API
+    required: false
+    default: https://formulae.brew.sh/api/analytics
+
+runs:
+  using: composite
+  steps:
+    - name: Generate metrics
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        INPUT_REPOSITORY: ${{ inputs.repository }}
+        INPUT_TAP: ${{ inputs.tap }}
+        INPUT_OUTPUT: ${{ inputs.output }}
+        INPUT_WINDOWS: ${{ inputs.windows }}
+        INPUT_INCLUDE_RELEASES: ${{ inputs.include-releases }}
+        INPUT_ANALYTICS_BASE_URL: ${{ inputs.analytics-base-url }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: |
+        set -euo pipefail
+        args=(
+          --repository "$INPUT_REPOSITORY"
+          --output "$INPUT_OUTPUT"
+          --windows "$INPUT_WINDOWS"
+          --analytics-base-url "$INPUT_ANALYTICS_BASE_URL"
+          --tap-dir "$GITHUB_WORKSPACE"
+        )
+        if [ -n "$INPUT_TAP" ]; then
+          args+=(--tap "$INPUT_TAP")
+        fi
+        if [ "$INPUT_INCLUDE_RELEASES" != "true" ]; then
+          args+=(--skip-releases)
+        fi
+        python3 "$ACTION_PATH/scripts/tap-metrics.py" "${args[@]}"
