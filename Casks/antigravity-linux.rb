@@ -2,11 +2,11 @@ cask "antigravity-linux" do
   arch arm: "arm", intel: "x64"
   os linux: "linux"
 
-  version "2.40.1,4785096906113024"
-  sha256 arm:          "7d9df86cebe7c67f8927cf2f7735adf6aebcad855becc6ed1d950ca8be76ab09",
-         intel:        "a899b95a454edb10382a2914cbe57767b2d97aa4232e7c8ad9d9dfcb995e3dcc",
-         arm64_linux:  "7d9df86cebe7c67f8927cf2f7735adf6aebcad855becc6ed1d950ca8be76ab09",
-         x86_64_linux: "a899b95a454edb10382a2914cbe57767b2d97aa4232e7c8ad9d9dfcb995e3dcc"
+  version "2.41.1,6030960702128128"
+  sha256 arm:          "fe7dda5e256ab323c4b57aefc0e6a2de462eff37676d5ef804228afb8289ce03",
+         intel:        "d9ba40ffc6733c6ce19ce52e3dcb92c354505a8c20f1da7538b10d6591ca2839",
+         arm64_linux:  "fe7dda5e256ab323c4b57aefc0e6a2de462eff37676d5ef804228afb8289ce03",
+         x86_64_linux: "d9ba40ffc6733c6ce19ce52e3dcb92c354505a8c20f1da7538b10d6591ca2839"
 
   url "https://storage.googleapis.com/antigravity-public/antigravity-hub/#{version.csv.first}-#{version.csv.second}/linux-#{arch}/Antigravity.tar.gz"
   name "Google Antigravity"
