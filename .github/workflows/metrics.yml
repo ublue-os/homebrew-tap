@@ -4,14 +4,8 @@ on:
   schedule:
     - cron: "17 4 * * *" # daily, after the bump workflows
   workflow_dispatch:
-  release:
-    types:
-      - published
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
+permissions: {}
 
 concurrency:
   group: tap-metrics
@@ -20,9 +14,13 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-26.04
+    permissions:
+      contents: read
     steps:
       - name: Check out the tap
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Generate metrics
         uses: ./
@@ -37,6 +35,9 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-26.04
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

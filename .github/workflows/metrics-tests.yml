@@ -1,0 +1,33 @@
+name: Tap Metrics Tests
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - action.yml
+      - scripts/tap-metrics.py
+      - scripts/test_tap_metrics.py
+      - .github/workflows/metrics-tests.yml
+  pull_request:
+    paths:
+      - action.yml
+      - scripts/tap-metrics.py
+      - scripts/test_tap_metrics.py
+      - .github/workflows/metrics-tests.yml
+
+permissions: {}
+
+jobs:
+  unittest:
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the tap
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Run unit tests
+        run: python3 scripts/test_tap_metrics.py -v
