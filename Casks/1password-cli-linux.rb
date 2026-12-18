@@ -2,11 +2,11 @@ cask "1password-cli-linux" do
   arch arm: "arm64", intel: "amd64"
   os linux: "linux"
 
-  version "2.43.0"
-  sha256 arm:          "1c346b87679da8e9457a0a2895501c5a3b9289f00f3bfdfdfdffd485eddf9857",
-         intel:        "bf8618bc435d44f024459f31c7e6c55f7497dcc4f05caf0168c59edd1facc751",
-         arm64_linux:  "1c346b87679da8e9457a0a2895501c5a3b9289f00f3bfdfdfdffd485eddf9857",
-         x86_64_linux: "bf8618bc435d44f024459f31c7e6c55f7497dcc4f05caf0168c59edd1facc751"
+  version "2.44.0"
+  sha256 arm:          "8f16080e2a947bdc41b50c1169eb02c1b8a2aacda5a326ffbc67cc3833182c4a",
+         intel:        "1a4ee124f17d306bb280916be7cb51b0ff897944f776f2110d2d19b05b54824c",
+         arm64_linux:  "8f16080e2a947bdc41b50c1169eb02c1b8a2aacda5a326ffbc67cc3833182c4a",
+         x86_64_linux: "1a4ee124f17d306bb280916be7cb51b0ff897944f776f2110d2d19b05b54824c"
 
   url "https://cache.agilebits.com/dist/1P/op2/pkg/v#{version}/op_linux_#{arch}_v#{version}.zip"
   name "1Password CLI"
