@@ -1,6 +1,6 @@
 cask "goose-linux" do
-  version "1.63.0"
-  sha256 "bcb706d69423adb103ea03c26385c1a5e7709d872e93beb4177a3e096c7cb575"
+  version "1.64.0"
+  sha256 "f78fae28c9b49b6800dc676b93f3f1f45731c84c77481b27f257d6fc242d664d"
 
   url "https://github.com/block/goose/releases/download/v#{version}/Goose-#{version}-1.x86_64.rpm"
   name "Goose"
