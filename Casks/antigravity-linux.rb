@@ -26,7 +26,7 @@ cask "antigravity-linux" do
 
   depends_on formula: "jq"
 
-  binary "Antigravity/antigravity"
+  binary "Antigravity/antigravity-app", target: "antigravity"
   artifact "antigravity.desktop",
            target: "#{Dir.home}/.local/share/applications/antigravity.desktop"
   artifact "antigravity-url-handler.desktop",
