@@ -1,6 +1,6 @@
 cask "lm-studio-linux" do
-  version "0.4.31-1"
-  sha256 "0e8bfb78ed6c0d190ffeb857411d09af8066f287d91cff0437c86b741a946efb"
+  version "0.4.32-3"
+  sha256 "9637162f336c59ed8d242c1eee46bcd22695b9c82540c4d4eefd39e9b17e04a5"
 
   url "https://installers.lmstudio.ai/linux/x64/#{version}/LM-Studio-#{version}-x64.AppImage"
   name "LM Studio"
