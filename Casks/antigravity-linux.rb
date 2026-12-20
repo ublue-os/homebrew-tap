@@ -76,7 +76,7 @@ cask "antigravity-linux" do
       Icon={{staged_path}}/Antigravity/resources/antigravity.png
       Type=Application
       StartupNotify=false
-      StartupWMClass=Antigravity
+      StartupWMClass=antigravity-app
       Categories=Development;Utility;
       Keywords=antigravity;agent;ai;
     EOS
@@ -92,7 +92,6 @@ cask "antigravity-linux" do
       NoDisplay=true
       Terminal=false
       StartupNotify=true
-      StartupWMClass=Antigravity
       Categories=Utility;Development;
       MimeType=x-scheme-handler/antigravity;
       Keywords=antigravity;
