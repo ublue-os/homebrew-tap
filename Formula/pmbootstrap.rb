@@ -16,8 +16,8 @@ class Pmbootstrap < Formula
   end
 
   bottle do
-    root_url "https://github.com/ublue-os/homebrew-tap/releases/download/pmbootstrap-3.11.1"
-    sha256 cellar: :any_skip_relocation, x86_64_linux: "12095c674ec65d5ed362f1c1b189e807caaa71f30f6ed7f0395a8f25db58a25a"
+    root_url "https://github.com/ublue-os/homebrew-tap/releases/download/pmbootstrap-3.13.1"
+    sha256 cellar: :any_skip_relocation, x86_64_linux: "b788be2afb3b20424208ac7ad183522ef72896337e75ef989e74dee6c85a5d9c"
   end
 
   depends_on linux: :any
