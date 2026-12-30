@@ -3,7 +3,7 @@ name: Homebrew Bump
 on:
   workflow_dispatch:
   schedule:
-    - cron: "0 3,15 * * *" # daily at 03:00 and 15:00 UTC
+    - cron: "0 3,9,15,21 * * *" # every 6 hours: 03:00, 09:00, 15:00, 21:00 UTC
 
 concurrency:
   group: homebrew-bump
